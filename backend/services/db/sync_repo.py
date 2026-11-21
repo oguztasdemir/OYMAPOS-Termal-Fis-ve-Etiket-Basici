@@ -100,7 +100,7 @@ def preview_from_source_db(source_db_path: str = None, device_name: str = "DÃ¼kk
     possible_paths = [
         source_db_path,
         os.path.abspath(os.path.join(os.path.dirname(DB_PATH), "..", "..", "OYMAPOS Barkod Sistemi", "data", "market_sistemi.db")),
-        r"C:\Users\User\Desktop\OYMAPOS Barkod Sistemi\data\market_sistemi.db",
+        os.path.join(os.path.expanduser("~"), "Desktop", "OYMAPOS Barkod Sistemi", "data", "market_sistemi.db"),
         r"C:\OYMAPOS Barkod Sistemi\data\market_sistemi.db",
         r"D:\OYMAPOS Barkod Sistemi\data\market_sistemi.db",
     ]
@@ -247,7 +247,7 @@ def import_all_from_source_db(source_db_path: str = None, device_name: str = "DÃ
     possible_paths = [
         source_db_path,
         os.path.abspath(os.path.join(os.path.dirname(DB_PATH), "..", "..", "OYMAPOS Barkod Sistemi", "data", "market_sistemi.db")),
-        r"C:\Users\User\Desktop\OYMAPOS Barkod Sistemi\data\market_sistemi.db",
+        os.path.join(os.path.expanduser("~"), "Desktop", "OYMAPOS Barkod Sistemi", "data", "market_sistemi.db"),
         r"C:\OYMAPOS Barkod Sistemi\data\market_sistemi.db",
         r"D:\OYMAPOS Barkod Sistemi\data\market_sistemi.db",
     ]

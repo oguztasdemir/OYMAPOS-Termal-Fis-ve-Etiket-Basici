@@ -200,7 +200,7 @@ def auto_discover_and_import(conn):
     """Eğer veritabanı boşsa, çevredeki OYMAPOS veya VegaWin veritabanlarını otomatik bulup aktarır."""
     possible_paths = [
         os.path.abspath(os.path.join(os.path.dirname(DB_PATH), "..", "..", "OYMAPOS Barkod Sistemi", "data", "market_sistemi.db")),
-        r"C:\Users\User\Desktop\OYMAPOS Barkod Sistemi\data\market_sistemi.db",
+        os.path.join(os.path.expanduser("~"), "Desktop", "OYMAPOS Barkod Sistemi", "data", "market_sistemi.db"),
         r"C:\OYMAPOS Barkod Sistemi\data\market_sistemi.db",
         r"D:\OYMAPOS Barkod Sistemi\data\market_sistemi.db",
     ]
