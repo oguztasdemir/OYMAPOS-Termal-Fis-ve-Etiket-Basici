@@ -835,38 +835,67 @@ async function fetchMarketRadarLivePrices(barcode, title = "") {
 
     let hasAnyPrice = false;
 
-    // 1. Rüyam Market Fiyatı
+    const ruyamLink = document.getElementById('link-box-ruyam');
+    const migrosLink = document.getElementById('link-box-migros');
+
+    // 1. Rüyam Market Fiyatı & Linki
     if (details.ruyam && details.ruyam.price && details.ruyam.price > 0) {
       hasAnyPrice = true;
       if (ruyamBox) {
         ruyamBox.textContent = `₺ ${Number(details.ruyam.price).toFixed(2)}`;
         ruyamBox.style.color = "#10b981";
       }
+      if (ruyamLink && details.ruyam.url) {
+        ruyamLink.href = details.ruyam.url;
+      }
     } else {
       if (ruyamBox) {
         ruyamBox.textContent = "Yok";
         ruyamBox.style.color = "#64748b";
       }
+      if (ruyamLink) {
+        ruyamLink.href = `https://www.ruyammarket.com/arama?q=${encodeURIComponent(barcode || title)}`;
+      }
     }
 
-    // 2. Migros Fiyatı
+    // 2. Migros Fiyatı & Linki
     if (details.migros && details.migros.price && details.migros.price > 0) {
       hasAnyPrice = true;
       if (migrosBox) {
         migrosBox.textContent = `₺ ${Number(details.migros.price).toFixed(2)}`;
         migrosBox.style.color = "#10b981";
       }
+      if (migrosLink && details.migros.url) {
+        migrosLink.href = details.migros.url;
+      }
     } else {
       if (migrosBox) {
         migrosBox.textContent = "Yok";
         migrosBox.style.color = "#64748b";
       }
+      if (migrosLink) {
+        migrosLink.href = `https://www.migros.com.tr/arama?q=${encodeURIComponent(title || barcode)}`;
+      }
     }
 
     // 3. Ürün Başlığı & Görsel
-    const foundTitle = (details.ruyam && details.ruyam.title) || (details.migros && details.migros.title) || (data.sources && data.sources[0]?.title) || title || "Piyasa Ürünü";
+    const foundTitle = (details.ruyam && details.ruyam.title) || (details.migros && details.migros.title) || data.found_title || (data.sources && data.sources[0]?.title) || title || "Piyasa Ürünü";
     if (titleEl) titleEl.textContent = foundTitle;
 
+    // CarrefourSA Arama Linkini Bulunan Net Ürün Adına Göre Güncelle
+    if (carrefourLink) {
+      const bestSearchQ = foundTitle && foundTitle !== "Piyasa Ürünü" ? foundTitle : (title || barcode);
+      carrefourLink.href = details.carrefour?.url || `https://www.carrefoursa.com/search/?text=${encodeURIComponent(bestSearchQ)}`;
+    }
+
+    // Yeni taranan bir ürünse ve başlık kutusu boşsa otomatik doldur
+    const inpTitle = document.getElementById('inp-title');
+    if (inpTitle && (!inpTitle.value || inpTitle.value.trim() === '') && foundTitle && foundTitle !== "Piyasa Ürünü") {
+      inpTitle.value = foundTitle;
+      if (currentProduct) currentProduct.title = foundTitle;
+    }
+
+    // Görseli Göster
     if (data.image_url) {
       if (imgEl) {
         imgEl.src = data.image_url;
@@ -1660,6 +1689,8 @@ async function loadMobilePriceChanges(targetDate, targetSource) {
           ? '<span style="font-size:10px; background:rgba(2,132,199,0.18); color:#38bdf8; padding:2px 6px; border-radius:4px; font-weight:700; border:1px solid rgba(2,132,199,0.3);">📱 Mobil QR</span>'
           : '<span style="font-size:10px; background:rgba(99,102,241,0.18); color:#a5b4fc; padding:2px 6px; border-radius:4px; font-weight:700; border:1px solid rgba(99,102,241,0.3);">💻 Masaüstü</span>';
 
+        const changeTimeStr = item.created_at || (item.time ? `${currentReportDate} ${item.time}` : '');
+
         html += `
           <div class="report-item-card">
             <div class="report-item-header">
@@ -1683,8 +1714,8 @@ async function loadMobilePriceChanges(targetDate, targetSource) {
                 <span class="price-val-new">${newP.toFixed(2)} TL</span>
               </div>
             </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px;">
-              <span style="font-size:11px; color:#64748b;">🕒 ${item.time || ''}</span>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; padding-top:6px; border-top:1px dashed rgba(255,255,255,0.08);">
+              <span style="font-size:11px; color:#38bdf8; font-weight:700;">🕒 ${changeTimeStr || item.time || ''}</span>
               <button class="btn-action-camera" style="padding:6px 14px; font-size:12px; border-radius:8px; font-weight:800; background:linear-gradient(135deg, #0284c7 0%, #0369a1 100%);" onclick="openBarcodeDisplayModalByIndex(${idx})">
                 <span>🏷️</span>
                 <span>Barkodu Aç</span>
@@ -1999,7 +2030,7 @@ function openMobilePdfPreviewModal() {
   const selDate = document.getElementById('sel-report-date');
   const selSource = document.getElementById('sel-report-source');
   const targetDate = (selDate && selDate.value) ? selDate.value : currentReportDate;
-  const targetSource = (selSource && selSource.value) ? selSource.value : currentReportSource;
+  const targetSource = (selSource && selSource.value) ? selSource.value : (currentReportSource || 'all');
 
   if (!targetDate) {
     showToast("Lütfen bir tarih seçin.", "error");
@@ -2008,7 +2039,7 @@ function openMobilePdfPreviewModal() {
 
   currentActivePdfDate = targetDate;
   currentActivePdfSource = targetSource;
-  currentActivePdfUrl = `/api/reports/price-changes/pdf?date=${encodeURIComponent(targetDate)}&source_filter=${encodeURIComponent(targetSource)}`;
+  currentActivePdfUrl = `/api/reports/price-changes/pdf?date=${encodeURIComponent(targetDate)}&source_filter=${encodeURIComponent(targetSource)}&_t=${Date.now()}`;
 
   const modal = document.getElementById('pdf-preview-modal');
   const iframe = document.getElementById('pdf-preview-iframe');
@@ -2022,6 +2053,12 @@ function openMobilePdfPreviewModal() {
   if (spinner) spinner.style.display = 'flex';
   if (iframe) iframe.src = currentActivePdfUrl;
   if (modal) modal.style.display = 'flex';
+
+  // Mobil tarayıcılar iframe onload eventini geciktirebileceği için spinner'ı otomatik kapat
+  setTimeout(() => {
+    const sp = document.getElementById('pdf-loading-spinner');
+    if (sp) sp.style.display = 'none';
+  }, 900);
 }
 
 /**
@@ -2036,6 +2073,7 @@ function closeMobilePdfModal() {
 
 /**
  * 📤 PDF Paylaşma (Web Share API - WhatsApp, AirDrop, Mail vb.)
+ * Açıklama veya blob linki eklenmeden yalnızca saf PDF dosyası olarak iletilir.
  */
 async function shareCurrentPdfReport() {
   if (!currentActivePdfUrl) return;
@@ -2045,30 +2083,26 @@ async function shareCurrentPdfReport() {
     const response = await fetch(currentActivePdfUrl);
     if (!response.ok) throw new Error('PDF alınamadı: ' + response.status);
     const blob = await response.blob();
-    const fileName = `fiyat-raporu-${currentActivePdfDate || 'gunluk'}.pdf`;
+    const fileName = `fiyat-degisim-raporu-${currentActivePdfDate || 'gunluk'}.pdf`;
     const file = new File([blob], fileName, { type: 'application/pdf' });
 
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({
-        title: `Fiyat Değişim Raporu - ${currentActivePdfDate}`,
-        text: `${currentActivePdfDate} tarihli fiyat değişim raporu`,
+        title: `Fiyat Değişim Raporu (${currentActivePdfDate || ''})`,
+        text: 'Günlük Fiyat Değişim Raporu',
         files: [file]
       });
       showToast("Paylaşıldı ✅", "success");
-    } else if (navigator.share) {
-      await navigator.share({
-        title: `Fiyat Değişim Raporu - ${currentActivePdfDate}`,
-        text: `${currentActivePdfDate} tarihli fiyat değişim raporu`,
-        url: window.location.origin + currentActivePdfUrl
-      });
     } else {
-      // Paylaşım API'si yoksa doğrudan indir
+      // Doğrudan dosya paylaşımı desteklenmiyorsa PDF'i cihaza indir ve yeni sekmede aç
       downloadCurrentPdfFile();
-      showToast("Tarayıcı doğrudan paylaşımı desteklemiyor, dosya indirildi.", "info");
+      window.open(currentActivePdfUrl, '_blank');
+      showToast("PDF indirildi ve yeni sekmede açıldı.", "info");
     }
   } catch(e) {
     if (e.name !== 'AbortError') {
-      showToast("Paylaşılamadı: " + e.message, "error");
+      window.open(currentActivePdfUrl, '_blank');
+      showToast("Paylaşım desteklenmediği için PDF yeni sekmede açıldı.", "info");
     }
   }
 }

@@ -241,6 +241,60 @@ def get_print_history_dates() -> list:
     except Exception:
         return []
 
+def get_print_history_stats() -> dict:
+    """Baskı geçmişinden toplam, bugünkü ve bu ayki istatistikleri döner."""
+    if not os.path.exists(PRINT_HISTORY_FILE):
+        return {
+            "total_jobs": 0, "total_copies": 0,
+            "today_jobs": 0, "today_copies": 0,
+            "month_jobs": 0, "month_copies": 0
+        }
+    try:
+        with open(PRINT_HISTORY_FILE, 'r', encoding='utf-8') as f:
+            history = json.load(f)
+        
+        now = datetime.datetime.now()
+        today_dot = now.strftime("%d.%m.%Y")
+        today_dash = now.strftime("%Y-%m-%d")
+        month_dot = now.strftime(".%m.%Y")
+        month_dash = now.strftime("%Y-%m")
+
+        total_copies = 0
+        today_jobs = 0
+        today_copies = 0
+        month_jobs = 0
+        month_copies = 0
+
+        for h in history:
+            copies = int(h.get("copies") or 1)
+            total_copies += copies
+            
+            p_at = str(h.get("printed_at") or "").strip()
+            p_date = p_at.split(" ")[0] if " " in p_at else p_at
+
+            if p_date in (today_dot, today_dash):
+                today_jobs += 1
+                today_copies += copies
+
+            if p_date.endswith(month_dot) or p_date.startswith(month_dash):
+                month_jobs += 1
+                month_copies += copies
+
+        return {
+            "total_jobs": len(history),
+            "total_copies": total_copies,
+            "today_jobs": today_jobs,
+            "today_copies": today_copies,
+            "month_jobs": month_jobs,
+            "month_copies": month_copies
+        }
+    except Exception:
+        return {
+            "total_jobs": 0, "total_copies": 0,
+            "today_jobs": 0, "today_copies": 0,
+            "month_jobs": 0, "month_copies": 0
+        }
+
 def log_print_job(barcode: str, title: str, price, copies: int = 1, status: str = "success", message: str = ""):
     """Yapılan baskıyı geçmişe kaydeder."""
     try:

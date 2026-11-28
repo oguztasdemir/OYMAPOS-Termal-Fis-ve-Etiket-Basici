@@ -6,6 +6,7 @@ VegaWin senkronizasyon geçmişi, toplu rollback, doğrudan DB aktarımı ve cli
 import os
 import sqlite3
 import datetime
+from pathlib import Path
 from backend.config import DB_PATH
 from backend.services.db.connection import db_session
 from backend.services.db.schema import init_db
@@ -100,7 +101,7 @@ def preview_from_source_db(source_db_path: str = None, device_name: str = "Dükk
     possible_paths = [
         source_db_path,
         os.path.abspath(os.path.join(os.path.dirname(DB_PATH), "..", "..", "OYMAPOS Barkod Sistemi", "data", "market_sistemi.db")),
-        os.path.join(os.path.expanduser("~"), "Desktop", "OYMAPOS Barkod Sistemi", "data", "market_sistemi.db"),
+        str(Path.home() / "Desktop" / "OYMAPOS Barkod Sistemi/data/market_sistemi.db"),
         r"C:\OYMAPOS Barkod Sistemi\data\market_sistemi.db",
         r"D:\OYMAPOS Barkod Sistemi\data\market_sistemi.db",
     ]
@@ -247,7 +248,7 @@ def import_all_from_source_db(source_db_path: str = None, device_name: str = "D�
     possible_paths = [
         source_db_path,
         os.path.abspath(os.path.join(os.path.dirname(DB_PATH), "..", "..", "OYMAPOS Barkod Sistemi", "data", "market_sistemi.db")),
-        os.path.join(os.path.expanduser("~"), "Desktop", "OYMAPOS Barkod Sistemi", "data", "market_sistemi.db"),
+        str(Path.home() / "Desktop" / "OYMAPOS Barkod Sistemi/data/market_sistemi.db"),
         r"C:\OYMAPOS Barkod Sistemi\data\market_sistemi.db",
         r"D:\OYMAPOS Barkod Sistemi\data\market_sistemi.db",
     ]
@@ -717,4 +718,3 @@ def update_products_by_clipboard_data(items: list, device_name: str = "Ana PC - 
         "price_changes": price_changes[:100],
         "message": f"Toplam {len(items)} ürün işlendi ({price_change_count} fiyat değişimi, {new_count} yeni ürün, {blacklisted_count} kara listede ürün)."
     }
-

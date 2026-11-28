@@ -1118,21 +1118,21 @@
         <!-- Market Fiyat Grid Kutuları (Rüyam | Migros | CarrefourSA) -->
         <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px;">
           <!-- 1. Rüyam Market Kutusu -->
-          <div style="background: #1e293b; border-radius: 8px; padding: 8px 4px; text-align: center; border: 1px solid rgba(56, 189, 248, 0.3); display: flex; flex-direction: column; gap: 2px;">
+          <a id="link-box-ruyam" href="#" target="_blank" style="background: #1e293b; border-radius: 8px; padding: 8px 4px; text-align: center; border: 1px solid rgba(56, 189, 248, 0.3); display: flex; flex-direction: column; gap: 2px; text-decoration: none; cursor: pointer;">
             <span style="font-size: 10.5px; font-weight: 800; color: #38bdf8;">🏪 Rüyam</span>
             <span id="price-box-ruyam" style="font-family: 'JetBrains Mono', monospace; font-size: 13.5px; font-weight: 900; color: #10b981;">-</span>
-          </div>
+          </a>
 
           <!-- 2. Migros Kutusu -->
-          <div style="background: #1e293b; border-radius: 8px; padding: 8px 4px; text-align: center; border: 1px solid rgba(249, 115, 22, 0.35); display: flex; flex-direction: column; gap: 2px;">
+          <a id="link-box-migros" href="#" target="_blank" style="background: #1e293b; border-radius: 8px; padding: 8px 4px; text-align: center; border: 1px solid rgba(249, 115, 22, 0.35); display: flex; flex-direction: column; gap: 2px; text-decoration: none; cursor: pointer;">
             <span style="font-size: 10.5px; font-weight: 800; color: #fb923c;">🟠 Migros</span>
             <span id="price-box-migros" style="font-family: 'JetBrains Mono', monospace; font-size: 13.5px; font-weight: 900; color: #10b981;">-</span>
-          </div>
+          </a>
 
           <!-- 3. CarrefourSA Kutusu (Direkt Arama Linki) -->
           <a id="link-box-carrefour" href="#" target="_blank" style="background: #1e293b; border-radius: 8px; padding: 8px 4px; text-align: center; border: 1px solid rgba(59, 130, 246, 0.35); display: flex; flex-direction: column; gap: 2px; text-decoration: none; cursor: pointer;">
             <span style="font-size: 10.5px; font-weight: 800; color: #60a5fa;">🔵 Carrefour</span>
-            <span id="price-box-carrefour" style="font-size: 11.5px; font-weight: 800; color: #93c5fd;">🔍 Gör</span>
+            <span id="price-box-carrefour" style="font-size: 11.5px; font-weight: 800; color: #93c5fd;">🔍 Gör ↗</span>
           </a>
         </div>
       </div>
@@ -1413,7 +1413,12 @@
             <span style="font-size: 11px; color: #94a3b8;" id="pdf-modal-subtitle">Önizleme Yükleniyor...</span>
           </div>
         </div>
-        <button onclick="closeMobilePdfModal()" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #fff; width: 32px; height: 32px; border-radius: 8px; font-size: 16px; font-weight: 900; cursor: pointer; display: flex; align-items: center; justify-content: center;">✕</button>
+        <div style="display: flex; gap: 6px; align-items: center;">
+          <button onclick="if(currentActivePdfUrl) window.open(currentActivePdfUrl, '_blank');" style="background: rgba(2,132,199,0.2); border: 1px solid rgba(2,132,199,0.4); color: #38bdf8; padding: 5px 9px; border-radius: 8px; font-size: 12px; font-weight: 800; cursor: pointer;" title="Tam Ekran Aç">
+            🔗 Tam Ekran
+          </button>
+          <button onclick="closeMobilePdfModal()" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #fff; width: 32px; height: 32px; border-radius: 8px; font-size: 16px; font-weight: 900; cursor: pointer; display: flex; align-items: center; justify-content: center;">✕</button>
+        </div>
       </div>
 
       <!-- PDF Önizleme Alanı (Iframe) -->

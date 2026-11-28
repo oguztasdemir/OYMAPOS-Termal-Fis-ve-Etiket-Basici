@@ -412,8 +412,14 @@ async function fetchMarketRadarLiveInEditModal(barcode, title = "") {
     }
 
     // 3. Ürün Başlığı & Görsel
-    const foundTitle = (details.ruyam && details.ruyam.title) || (details.migros && details.migros.title) || (data.sources && data.sources[0]?.title) || title || "Piyasa Ürünü";
+    const foundTitle = (details.ruyam && details.ruyam.title) || (details.migros && details.migros.title) || data.found_title || (data.sources && data.sources[0]?.title) || title || "Piyasa Ürünü";
     if (titleEl) titleEl.textContent = foundTitle;
+
+    // CarrefourSA Linkini Güncelle
+    if (carrefourLink) {
+      const bestSearchQ = foundTitle && foundTitle !== "Piyasa Ürünü" ? foundTitle : (title || barcode);
+      carrefourLink.href = details.carrefour?.url || `https://www.carrefoursa.com/search/?text=${encodeURIComponent(bestSearchQ)}`;
+    }
 
     if (data.image_url) {
       if (imgEl) {

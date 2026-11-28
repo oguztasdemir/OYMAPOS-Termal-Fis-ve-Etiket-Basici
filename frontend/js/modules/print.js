@@ -287,7 +287,19 @@ async function updateTopbarPrinterStatus() {
     const isConnected = !!stData.connected;
     const statusText = stData.status_text || (isConnected ? 'Aktif' : 'Bağlı Değil');
 
-    if (isConnected) {
+    const isPrinting = !!stData.is_printing || (statusText && statusText.toLowerCase().includes('yazdırılıyor'));
+
+    if (isPrinting) {
+      pill.style.background = 'rgba(56, 189, 248, 0.15)';
+      pill.style.borderColor = 'rgba(56, 189, 248, 0.45)';
+      pill.style.color = '#38bdf8';
+      if (dot) {
+        dot.style.background = '#38bdf8';
+        dot.style.boxShadow = '0 0 10px #38bdf8';
+      }
+      text.innerHTML = `<span style="color:#38bdf8; font-weight:800;">⚡ ${escapeHtml(statusText)}</span>`;
+      pill.title = `Yazıcıya Veri Gönderiliyor\nModel: ${chosenPrinter}\nKuyruk: ${stData.jobs_in_queue || 1} iş`;
+    } else if (isConnected) {
       pill.style.background = 'rgba(16, 185, 129, 0.12)';
       pill.style.borderColor = 'rgba(16, 185, 129, 0.35)';
       pill.style.color = '#34d399';
@@ -315,9 +327,8 @@ async function updateTopbarPrinterStatus() {
     const histQueueEl = document.getElementById('histPrinterQueue');
     if (histNameEl) histNameEl.textContent = chosenPrinter;
     if (histStatusEl) {
-      histStatusEl.innerHTML = isConnected 
-        ? `<span style="width:8px; height:8px; border-radius:50%; background:#34d399; display:inline-block;"></span> <span style="color:#34d399;">${escapeHtml(stData.port || 'USB001')} (${escapeHtml(statusText)})</span>`
-        : `<span style="width:8px; height:8px; border-radius:50%; background:#f87171; display:inline-block;"></span> <span style="color:#f87171;">${escapeHtml(statusText)}</span>`;
+      const displayColor = isPrinting ? '#38bdf8' : (isConnected ? '#34d399' : '#f87171');
+      histStatusEl.innerHTML = `<span style="width:8px; height:8px; border-radius:50%; background:${displayColor}; display:inline-block;"></span> <span style="color:${displayColor};">${escapeHtml(statusText)}</span>`;
     }
     if (histQueueEl) {
       histQueueEl.textContent = stData.jobs_in_queue || 0;
@@ -491,7 +502,7 @@ async function resetPrintHistoryFilters() {
   await loadPrintHistoryTable();
 }
 
-function _updateHistDayStats(history, allHistory = []) {
+function _updateHistDayStats(history, allHistory = [], serverStats = null) {
   const dayCountEl = document.getElementById('histDayTotalPrints');
   const monthPrintsEl = document.getElementById('histMonthPrints');
   
@@ -508,18 +519,21 @@ function _updateHistDayStats(history, allHistory = []) {
     dayCountEl.textContent = `${totalPrintsCount} Etiket (${history.length} İşlem) [${(filterLabel || 'Tümü').trim()}]`;
   }
 
-  // Bu ay basılan toplam etiket adedini hesapla (Örn: .09.2026)
+  // Bu ay basılan toplam etiket adedini tam ve doğru olarak göster
   if (monthPrintsEl) {
-    const now = new Date();
-    const currentMonthStr = `.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
-    const dataset = (allHistory && allHistory.length > 0) ? allHistory : history;
-    const monthItems = dataset.filter(item => {
-      const pDate = (item.printed_at || '').split(' ')[0] || '';
-      return pDate.endsWith(currentMonthStr) || pDate.includes(currentMonthStr);
-    });
-    const monthTotalCount = monthItems.reduce((sum, item) => sum + (item.copies || 1), 0);
-    const monthName = MONTH_NAMES_TR[String(now.getMonth() + 1).padStart(2, '0')] || '';
-    monthPrintsEl.textContent = `${monthTotalCount} Etiket (${monthItems.length} İşlem)`;
+    if (serverStats && (serverStats.month_copies !== undefined || serverStats.month_jobs !== undefined)) {
+      monthPrintsEl.textContent = `${serverStats.month_copies || 0} Etiket (${serverStats.month_jobs || 0} İşlem)`;
+    } else {
+      const now = new Date();
+      const currentMonthStr = `.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
+      const dataset = (allHistory && allHistory.length > 0) ? allHistory : history;
+      const monthItems = dataset.filter(item => {
+        const pDate = (item.printed_at || '').split(' ')[0] || '';
+        return pDate.endsWith(currentMonthStr) || pDate.includes(currentMonthStr);
+      });
+      const monthTotalCount = monthItems.reduce((sum, item) => sum + (item.copies || 1), 0);
+      monthPrintsEl.textContent = `${monthTotalCount} Etiket (${monthItems.length} İşlem)`;
+    }
   }
 }
 
@@ -712,17 +726,19 @@ async function loadPrintHistoryTable() {
     // Dropdownları doldur / senkronize et (bu aynı zamanda selectedHistYear/Month/Day'i otomatik set eder)
     populateHistDateDropdowns(availableDates);
 
+    const serverStats = data.stats || null;
+
     // İlk açılışta en güncel günü seçip sadece o güne ait verileri göster
     if (isFirstLoad && selectedHistDay && availableDates.length > 0) {
       const filteredHistory = history.filter(h => (h.printed_at || '').startsWith(selectedHistDay));
       tbody.innerHTML = _buildHistoryTableHtml(filteredHistory, selectedHistDay);
-      _updateHistDayStats(filteredHistory, history);
+      _updateHistDayStats(filteredHistory, history, serverStats);
       _updateHistDayPills(rawAvailableDates.length > 0 ? rawAvailableDates : availableDates);
       return;
     }
 
     // İstatistik, pill ve tablo güncelle
-    _updateHistDayStats(history, history);
+    _updateHistDayStats(history, history, serverStats);
     _updateHistDayPills(rawAvailableDates.length > 0 ? rawAvailableDates : availableDates);
     tbody.innerHTML = _buildHistoryTableHtml(history, currentFilter);
 

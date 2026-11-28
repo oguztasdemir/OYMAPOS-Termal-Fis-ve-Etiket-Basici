@@ -5,6 +5,7 @@ Tablo kurulumları, migration kontrolleri, otomatik keşif ve başlık temizleme
 """
 import os
 import sqlite3
+from pathlib import Path
 from backend.config import DB_PATH
 from backend.services.db.connection import db_session
 from backend.utils.text_utils import clean_product_title, format_product_dict, parse_price, unify_product_title, fold_turkish_text, is_invalid_or_blacklisted_product
@@ -200,7 +201,7 @@ def auto_discover_and_import(conn):
     """Eğer veritabanı boşsa, çevredeki OYMAPOS veya VegaWin veritabanlarını otomatik bulup aktarır."""
     possible_paths = [
         os.path.abspath(os.path.join(os.path.dirname(DB_PATH), "..", "..", "OYMAPOS Barkod Sistemi", "data", "market_sistemi.db")),
-        os.path.join(os.path.expanduser("~"), "Desktop", "OYMAPOS Barkod Sistemi", "data", "market_sistemi.db"),
+        str(Path.home() / "Desktop" / "OYMAPOS Barkod Sistemi/data/market_sistemi.db"),
         r"C:\OYMAPOS Barkod Sistemi\data\market_sistemi.db",
         r"D:\OYMAPOS Barkod Sistemi\data\market_sistemi.db",
     ]

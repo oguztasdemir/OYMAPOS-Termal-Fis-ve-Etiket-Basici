@@ -105,9 +105,10 @@ async def scan_single(req: ScanSingleRequest):
         return error_response("Barkod boş olamaz", status_code=400)
 
     result = market_scanner_service.audit_single_product(barcode, title=req.title or "")
-    if result.get("success"):
-        return success_response(data=result, message=f"{result.get('title')} için piyasa fiyatı bulundu.")
-    return error_response(result.get("message", "Piyasa fiyatı bulunamadı"), status_code=404, data=result)
+    return success_response(
+        data=result,
+        message=f"{result.get('title', barcode)} piyasa taraması tamamlandı." if result.get('success') else "Piyasa fiyatı bulunamadı"
+    )
 
 
 @router.post("/apply-price")

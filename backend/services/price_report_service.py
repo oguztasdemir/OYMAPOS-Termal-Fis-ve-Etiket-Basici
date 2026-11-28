@@ -136,8 +136,11 @@ def get_price_changes_by_date(target_date: str = None, source_filter: str = "all
                 results[b]["new_price"] = new_p
                 results[b]["diff_amount"] = round(new_p - results[b]["old_price"], 2)
                 results[b]["time"] = str(r["created_at"]).split(" ")[-1]
+                results[b]["created_at"] = str(r["created_at"] or "")
+                results[b]["id"] = r["id"]
             else:
                 results[b] = {
+                    "id": r["id"],
                     "barcode": b,
                     "title": p_title,
                     "old_price": old_p,
@@ -147,11 +150,13 @@ def get_price_changes_by_date(target_date: str = None, source_filter: str = "all
                     "source": source_val,
                     "device": device_val,
                     "source_type": source_type,
+                    "created_at": str(r["created_at"] or ""),
                     "time": str(r["created_at"]).split(" ")[-1]
                 }
 
     items = list(results.values())
-    items.sort(key=lambda x: x["title"])
+    # En son değişen ürün en üstte olacak şekilde tarihe/zamana göre sırala (Yeni -> Eski)
+    items.sort(key=lambda x: (x.get("created_at") or "", x.get("id") or 0), reverse=True)
     return items
 
 def generate_daily_report_pdf(target_date: str = None, source_filter: str = "all") -> bytes:
@@ -323,11 +328,28 @@ def generate_daily_report_pdf(target_date: str = None, source_filter: str = "all
         except Exception:
             bc = Paragraph(f"<b>{barcode_val}</b>", barcode_txt_style)
 
+        raw_created = str(item.get("created_at") or "").strip()
+        time_display = item.get("time") or ""
+        date_display = ""
+        if raw_created:
+            parts = raw_created.split(" ")
+            if len(parts) >= 2:
+                d_p = parts[0].split("-")
+                if len(d_p) == 3:
+                    date_display = f"{d_p[2]}.{d_p[1]}.{d_p[0]}"
+                else:
+                    date_display = parts[0]
+                time_display = parts[1]
+            elif len(parts) == 1:
+                date_display = parts[0]
+
+        datetime_badge = f"<br/><font size=7.5 color='#475569'>🕒 Değişme Zamanı: <b>{date_display} {time_display}</b></font>" if (date_display or time_display) else ""
+
         card_data = [
-            # 1. Satır: Başlık & Fiyatlar
+            # 1. Satır: Başlık, Değişme Zamanı & Fiyatlar
             [
                 Paragraph(f"<b>#{idx}</b>", item_title_style),
-                Paragraph(f"<b>{item['title']}</b>", item_title_style),
+                Paragraph(f"<b>{item['title']}</b>{datetime_badge}", item_title_style),
                 Paragraph(f"<font size=7 color='#64748b'>ÖNCEKİ SATIŞ</font><br/><b>{'0.00 TL (Yeni)' if old_p == 0 else f'{old_p:.2f} TL'}</b>", price_old_style),
                 Paragraph(f"<font size=7 color='#1e3a8a'>YENİ SATIŞ</font><br/><b>{new_p:.2f} TL</b>", price_new_style),
                 Paragraph(f"<font size=7 color='{diff_color}'>FARK / ARTIŞ</font><br/><font color='{diff_color}'><b>{diff_str}</b></font>", price_diff_style),
@@ -340,10 +362,10 @@ def generate_daily_report_pdf(target_date: str = None, source_filter: str = "all
                 "",
                 ""
             ],
-            # 3. Satır: Barkod Numarası Metni (Ortalı)
+            # 3. Satır: Barkod Numarası Metni ve Değişme Saati (Ortalı)
             [
                 "",
-                Paragraph(f"Barkod: <b>{barcode_val}</b>", barcode_txt_style),
+                Paragraph(f"Barkod: <b>{barcode_val}</b> &nbsp;&nbsp;&nbsp;&nbsp; 🕒 Değişme Saati: <b>{time_display}</b>", barcode_txt_style),
                 "",
                 "",
                 ""

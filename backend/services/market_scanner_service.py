@@ -53,7 +53,8 @@ def clean_title_for_market_search(raw_title: str) -> str:
     t = re.sub(r"(\d+)['’]L[İIıi]", r"\1li", t, flags=re.IGNORECASE)
     t = re.sub(r"['’]L[İIıi]", "li", t, flags=re.IGNORECASE)
     
-    # Kısaltmalar
+    # Kısaltmalar ve POS Ön Ekleri
+    t = re.sub(r"\b(MNV|BARKODSUZ|BO[SŞ]\s*STOK\s*KARTI|PLS|PET|TN|KOLI|KOLİ|POSET|POŞET|AD|ADET)\b", " ", t, flags=re.IGNORECASE)
     t = re.sub(r"\bEZ\.KURU\b", "EZMESİ KURU", t, flags=re.IGNORECASE)
     t = re.sub(r"\bEZ\.\b", "EZMESİ ", t, flags=re.IGNORECASE)
     t = re.sub(r"\bBOSALT\b", "BİOSALT", t, flags=re.IGNORECASE)
@@ -61,8 +62,32 @@ def clean_title_for_market_search(raw_title: str) -> str:
     # Fazla noktalama işaretlerini boşluğa çevir
     t = re.sub(r'[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ\s]', ' ', t)
     
-    words = [w for w in t.split() if len(w) > 0]
-    return " ".join(words[:6])
+    stop_words = {'GR', 'GRAM', 'KG', 'LT', 'LITRE', 'LİTRE', 'ML', 'LI', 'LU', 'LÜ', 'Lİ', 'TEK', 'PAKET', 'SISE', 'SİŞE', 'CAM', 'KUTU', 'PLS'}
+    words = [w for w in t.split() if len(w) >= 2 and w.upper() not in stop_words]
+    if not words:
+        words = [w for w in t.split() if len(w) > 0]
+    return " ".join(words[:5])
+
+
+def resolve_barcode_online(barcode: str) -> Tuple[str, str]:
+    """Barkod ile Open Food Facts üzerinden ürün adı ve görselini hızlıca çözer."""
+    if not barcode or len(str(barcode).strip()) < 6:
+        return "", ""
+    clean_bc = str(barcode).strip()
+    try:
+        url = f"https://world.openfoodfacts.org/api/v0/product/{clean_bc}.json"
+        req = urllib.request.Request(url, headers={'User-Agent': 'OymaposMarketScanner/1.0'})
+        with urllib.request.urlopen(req, timeout=2.5) as r:
+            data = json.loads(r.read().decode('utf-8'))
+            if data.get('status') == 1 and 'product' in data:
+                p = data['product']
+                name = p.get('product_name_tr') or p.get('product_name') or p.get('generic_name_tr') or p.get('generic_name') or ""
+                img = p.get('image_front_url') or p.get('image_url') or ""
+                if name:
+                    return name.strip(), img
+    except Exception:
+        pass
+    return "", ""
 
 
 def generate_market_direct_links(barcode: str, title: str) -> List[Dict]:
@@ -248,28 +273,39 @@ class MarketScannerService:
         Rüyam Market (https://www.ruyammarket.com/) üzerinden barkod ve ürün adı ile
         doğrudan ürün sayfası, barkod doğrulaması, görseli ve canlı piyasa satış fiyatı tarar.
         """
+        import html as html_lib
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7"
         }
         clean_bc = str(barcode).strip() if barcode else ""
         is_real_barcode = bool(clean_bc and len(clean_bc) >= 6 and not clean_bc.startswith("27") and not clean_bc.startswith("28"))
         
-        # 1. AŞAMA: Barkod ile Birebir Arama
+        queries = []
         if is_real_barcode:
+            queries.append((clean_bc, True))
+        
+        clean_t = clean_title_for_market_search(title)
+        if clean_t:
+            queries.append((clean_t, False))
+            t_words = clean_t.split()
+            if len(t_words) > 2:
+                queries.append((" ".join(t_words[:2]), False))
+
+        fallback_result = None
+
+        for q_str, is_bc_query in queries:
             try:
-                url = f"https://www.ruyammarket.com/arama?q={urllib.parse.quote(clean_bc)}"
+                url = f"https://www.ruyammarket.com/arama?q={urllib.parse.quote(q_str)}"
                 req = urllib.request.Request(url, headers=headers)
                 with urllib.request.urlopen(req, timeout=4) as r:
                     html = r.read().decode('utf-8', errors='ignore')
-                    cards = re.findall(r'<article class="product-card">(.*?)</article>', html, re.DOTALL)
+                    cards = re.findall(r'<article[^>]*class="[^"]*product-card[^"]*"[^>]*>(.*?)</article>', html, re.DOTALL | re.IGNORECASE)
                     for c in cards:
-                        if bool(re.search(r'(stokta\s*yok|stok\s*yok|t[üu]kendi|disabled[^>]*>.*?stok)', c, re.IGNORECASE)):
-                            continue
-
                         title_match = re.search(r'<h3 class="product-title"><a href="([^"]*)">([^<]*)</a>', c)
                         prod_link = ("https://www.ruyammarket.com" + title_match.group(1)) if title_match else url
-                        prod_title = title_match.group(2).strip() if title_match else ""
+                        prod_title = html_lib.unescape(title_match.group(2).strip()) if title_match else ""
                         
                         bc_match = re.search(r'Barkod:\s*([0-9a-zA-Z_-]+)', c)
                         found_bc = bc_match.group(1).strip() if bc_match else ""
@@ -280,76 +316,37 @@ class MarketScannerService:
                             raw_img = img_match.group(1).strip()
                             img_url = f"https://www.ruyammarket.com{raw_img}" if raw_img.startswith('/') else raw_img
 
-                        if found_bc == clean_bc or prod_link.endswith(f"-{clean_bc}"):
-                            price_match = re.search(r'<div class="price">\s*<strong>\s*([\d\.,]+)\s*TL', c)
-                            if price_match:
-                                raw_p = price_match.group(1).replace('.', '').replace(',', '.')
-                                p_val = float(raw_p)
-                                if 0.5 <= p_val <= 25000.0:
-                                    return {
-                                        "name": "Rüyam Market",
-                                        "title": prod_title or title,
-                                        "barcode": found_bc,
-                                        "price": p_val,
-                                        "image_url": img_url,
-                                        "url": prod_link,
-                                        "is_exact_barcode": True,
-                                        "is_in_stock": True
-                                    }
+                        # Fiyat Yakalama: <strong>...TL veya <div class="price"> içindeki tutar
+                        price_match = re.search(r'<strong>\s*([\d\.,]+)\s*(?:TL|₺)', c, re.IGNORECASE)
+                        if not price_match:
+                            price_match = re.search(r'<div class="price"[^>]*>.*?([\d\.,]+)\s*(?:TL|₺)', c, re.DOTALL | re.IGNORECASE)
+
+                        if price_match:
+                            raw_p = price_match.group(1).replace('.', '').replace(',', '.')
+                            p_val = float(raw_p)
+                            if 0.5 <= p_val <= 50000.0:
+                                card_data = {
+                                    "name": "Rüyam Market",
+                                    "title": prod_title or title,
+                                    "barcode": found_bc or clean_bc,
+                                    "price": p_val,
+                                    "image_url": img_url,
+                                    "url": prod_link,
+                                    "is_exact_barcode": (found_bc == clean_bc),
+                                    "is_in_stock": True
+                                }
+                                if is_bc_query:
+                                    if found_bc == clean_bc or f"-{clean_bc}" in prod_link:
+                                        return card_data
+                                    elif fallback_result is None:
+                                        fallback_result = card_data
+                                else:
+                                    return card_data
             except Exception:
-                pass
+                continue
 
-        # 2. AŞAMA: Başlık ile Anlamsal Eşleşme
-        if title:
-            t_upper = re.sub(r'[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ\s]', ' ', title.upper())
-            stop_words = {'MNV', 'GR', 'GRAM', 'KG', 'LT', 'ML', 'ADET', 'LI', 'LU', 'LÜ', 'Lİ', 'TEK', 'PAKET', 'SİŞE', 'SISE', 'CAM'}
-            title_words = [w for w in t_upper.split() if len(w) >= 2 and w not in stop_words]
-
-            if len(title_words) >= 2:
-                search_q = " ".join(title_words[:3])
-                try:
-                    url = f"https://www.ruyammarket.com/arama?q={urllib.parse.quote(search_q)}"
-                    req = urllib.request.Request(url, headers=headers)
-                    with urllib.request.urlopen(req, timeout=4) as r:
-                        html = r.read().decode('utf-8', errors='ignore')
-                        cards = re.findall(r'<article class="product-card">(.*?)</article>', html, re.DOTALL)
-                        for c in cards:
-                            if bool(re.search(r'(stokta\s*yok|stok\s*yok|t[üu]kendi|disabled[^>]*>.*?stok)', c, re.IGNORECASE)):
-                                continue
-
-                            title_match = re.search(r'<h3 class="product-title"><a href="([^"]*)">([^<]*)</a>', c)
-                            prod_link = ("https://www.ruyammarket.com" + title_match.group(1)) if title_match else url
-                            prod_title = title_match.group(2).strip() if title_match else ""
-
-                            img_match = re.search(r'<img[^>]+(?:data-src|src)="([^"]+)"', c)
-                            img_url = ""
-                            if img_match:
-                                raw_img = img_match.group(1).strip()
-                                img_url = f"https://www.ruyammarket.com{raw_img}" if raw_img.startswith('/') else raw_img
-
-                            f_upper = re.sub(r'[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ\s]', ' ', prod_title.upper())
-                            found_words = set(w for w in f_upper.split() if len(w) >= 2)
-                            matched_words = [w for w in title_words if w in found_words]
-
-                            if len(matched_words) >= max(2, int(len(title_words) * 0.6)):
-                                price_match = re.search(r'<div class="price">\s*<strong>\s*([\d\.,]+)\s*TL', c)
-                                if price_match:
-                                    raw_p = price_match.group(1).replace('.', '').replace(',', '.')
-                                    p_val = float(raw_p)
-                                    if 0.5 <= p_val <= 25000.0:
-                                        return {
-                                            "name": "Rüyam Market",
-                                            "title": prod_title,
-                                            "barcode": "",
-                                            "price": p_val,
-                                            "image_url": img_url,
-                                            "url": prod_link,
-                                            "is_exact_barcode": False,
-                                            "is_in_stock": True
-                                        }
-                except Exception:
-                    pass
-
+        if fallback_result:
+            return fallback_result
         return None
 
     def scrape_migros_market(self, barcode: str, title: str) -> Optional[Dict]:
@@ -359,16 +356,23 @@ class MarketScannerService:
         headers = {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
             'Accept': 'application/json, text/plain, */*',
-            'Accept-Language': 'tr-TR,tr;q=0.9'
+            'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7',
+            'Referer': 'https://www.migros.com.tr/',
+            'Origin': 'https://www.migros.com.tr',
+            'x-client-name': 'storefront'
         }
-        clean_bc = str(barcode).strip() if barcode else ""
+        clean_t = clean_title_for_market_search(title)
+        
         queries = []
+        if clean_t:
+            queries.append(clean_t)
+            t_words = clean_t.split()
+            if len(t_words) > 2:
+                queries.append(" ".join(t_words[:2]))
+        
+        clean_bc = str(barcode).strip() if barcode else ""
         if clean_bc and len(clean_bc) >= 6 and not clean_bc.startswith("27") and not clean_bc.startswith("28"):
             queries.append(clean_bc)
-        if title:
-            words = [w for w in re.sub(r'[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ\s]', ' ', title).split() if len(w) >= 2]
-            if words:
-                queries.append(" ".join(words[:4]))
 
         for q in queries:
             try:
@@ -406,58 +410,64 @@ class MarketScannerService:
     def scrape_online_market_price(self, barcode: str, title: str) -> Dict:
         """
         Rüyam Market ve Migros üzerinden eşzamanlı/sıralı canlı piyasa fiyatı ve görsel tarar.
-        CarrefourSA için 1-tıkla arama linki sağlar.
+        CarrefourSA için doğrudan başlık arama linki sağlar.
         """
         direct_links = generate_market_direct_links(barcode, title)
         sources = []
         found_prices = []
         primary_image = ""
-        market_details = {
-            "ruyam": None,
-            "migros": None,
-            "carrefour": {
-                "name": "CarrefourSA",
-                "url": f"https://www.carrefoursa.com/search/?text={urllib.parse.quote(clean_title_for_market_search(title) or barcode)}"
-            }
-        }
+        effective_title = title or ""
+
+        # Eğer başlık verilmediyse (örneğin sadece barkod okutulduğunda), OpenFoodFacts ile çöz
+        if not effective_title and barcode:
+            res_name, res_img = resolve_barcode_online(barcode)
+            if res_name:
+                effective_title = res_name
+                if res_img:
+                    primary_image = res_img
 
         # 1. Rüyam Market
+        ruyam_res = None
         try:
-            ruyam_res = self.scrape_ruyam_market(barcode, title)
+            ruyam_res = self.scrape_ruyam_market(barcode, effective_title)
             if ruyam_res and ruyam_res.get("price", 0) > 0:
                 p_val = float(ruyam_res["price"])
                 found_prices.append(p_val)
-                if not primary_image and ruyam_res.get("image_url"):
+                if ruyam_res.get("image_url") and not primary_image:
                     primary_image = ruyam_res["image_url"]
-                sources.append({
-                    "name": "Rüyam Market",
-                    "url": ruyam_res["url"],
-                    "title": ruyam_res.get("title", title)[:60],
-                    "price": p_val,
-                    "image_url": ruyam_res.get("image_url", "")
-                })
-                market_details["ruyam"] = ruyam_res
+                if ruyam_res.get("title") and not effective_title:
+                    effective_title = ruyam_res["title"]
+                sources.append(ruyam_res)
         except Exception:
             pass
 
-        # 2. Migros
+        # 2. Migros (Artık bulunan effective_title ile garantili arama yapar)
+        migros_res = None
         try:
-            migros_res = self.scrape_migros_market(barcode, title)
+            search_title_for_migros = effective_title or title or ""
+            migros_res = self.scrape_migros_market(barcode, search_title_for_migros)
             if migros_res and migros_res.get("price", 0) > 0:
                 p_val = float(migros_res["price"])
                 found_prices.append(p_val)
                 if not primary_image and migros_res.get("image_url"):
                     primary_image = migros_res["image_url"]
-                sources.append({
-                    "name": "Migros",
-                    "url": migros_res["url"],
-                    "title": migros_res.get("title", title)[:60],
-                    "price": p_val,
-                    "image_url": migros_res.get("image_url", "")
-                })
-                market_details["migros"] = migros_res
+                if migros_res.get("title") and not effective_title:
+                    effective_title = migros_res["title"]
+                sources.append(migros_res)
         except Exception:
             pass
+
+        # 3. CarrefourSA Arama Linki (En temiz başlık ile)
+        carrefour_q = clean_title_for_market_search(effective_title) or barcode or ""
+        market_details = {
+            "ruyam": ruyam_res,
+            "migros": migros_res,
+            "carrefour": {
+                "name": "CarrefourSA",
+                "url": f"https://www.carrefoursa.com/search/?text={urllib.parse.quote(carrefour_q)}"
+            },
+            "found_title": effective_title
+        }
 
         if found_prices:
             avg_p = round(sum(found_prices) / len(found_prices), 2)
@@ -469,6 +479,7 @@ class MarketScannerService:
                 "image_url": primary_image,
                 "sources": sources,
                 "market_details": market_details,
+                "found_title": effective_title,
                 "all_prices_count": len(found_prices)
             }
 
@@ -477,9 +488,10 @@ class MarketScannerService:
             "market_price": 0.0,
             "min_price": 0.0,
             "max_price": 0.0,
-            "image_url": "",
+            "image_url": primary_image,
             "sources": direct_links,
             "market_details": market_details,
+            "found_title": effective_title,
             "message": "Piyasa fiyatı bulunamadı"
         }
 
@@ -535,7 +547,7 @@ class MarketScannerService:
         return {
             "success": res.get("success", False),
             "barcode": barcode,
-            "title": prod_title,
+            "title": res.get("found_title") or prod_title,
             "current_price": our_price,
             "market_price": market_price,
             "image_url": image_url,
@@ -544,6 +556,8 @@ class MarketScannerService:
             "diff_amount": diff_amt,
             "diff_percent": diff_pct,
             "sources": res.get("sources", []),
+            "market_details": res.get("market_details", {}),
+            "found_title": res.get("found_title", prod_title),
             "message": res.get("message")
         }
 
