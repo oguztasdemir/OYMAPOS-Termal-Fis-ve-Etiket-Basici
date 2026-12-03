@@ -147,5 +147,8 @@ async def serve_mobile():
 async def serve_favicon():
     return HTMLResponse(status_code=204)
 
-# 8. Statik Dosyalar (/frontend -> frontend/)
+# 8. Statik Dosyalar (/frontend -> frontend/ ve /img -> frontend/img/)
+img_dir = os.path.join(FRONTEND_DIR, "img")
+if os.path.exists(img_dir):
+    app.mount("/img", StaticFiles(directory=img_dir), name="img")
 app.mount("/frontend", StaticFiles(directory=FRONTEND_DIR), name="frontend")
