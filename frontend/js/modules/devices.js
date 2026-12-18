@@ -29,6 +29,7 @@ async function loadConnectedDevicesTable() {
       return;
     }
 
+    const esc = (v) => (typeof escapeHtml === 'function' ? escapeHtml(String(v ?? '')) : String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
     let html = '';
     devices.forEach(d => {
       const isOnline = d.is_online;
@@ -36,26 +37,29 @@ async function loadConnectedDevicesTable() {
       const statusHtml = isOnline 
         ? '<span class="badge badge-success" style="font-size:10.5px;">🟢 Bağlı / Çevrimiçi</span>'
         : '<span class="badge badge-secondary" style="font-size:10.5px;">⚪ Son Görülme</span>';
+      const safeName = esc(d.name || 'Bilinmeyen Cihaz');
+      const safeIp = esc(d.ip || '-');
+      const safeLastSeen = esc(d.last_seen_str || '-');
 
       html += `
         <tr>
           <td style="font-weight:700; color:#fff;">
-            ${d.name || 'Bilinmeyen Cihaz'}
+            ${safeName}
           </td>
           <td style="color:#38bdf8; font-weight:600; font-size:12px;">
             ${typeLabel}
           </td>
           <td style="font-family:'JetBrains Mono', monospace; color:#cbd5e1; font-size:12px;">
-            ${d.ip || '-'}
+            ${safeIp}
           </td>
           <td style="font-size:12px; color:var(--text-muted);">
-            ${d.last_seen_str || '-'}
+            ${safeLastSeen}
           </td>
           <td style="text-align:center;">
             ${statusHtml}
           </td>
           <td style="text-align:center;">
-            <button class="btn btn-secondary btn-sm" onclick="showToast('${d.name} seçildi. Bu cihazdan gelen veriler önceliklidir.', 'success')" style="font-size:11px; padding:3px 8px;">
+            <button class="btn btn-secondary btn-sm btn-select-device" data-device-name="${safeName}" style="font-size:11px; padding:3px 8px;">
               ✓ Cihazı Seç
             </button>
           </td>
@@ -64,9 +68,16 @@ async function loadConnectedDevicesTable() {
     });
 
     tbody.innerHTML = html;
+    tbody.querySelectorAll('.btn-select-device').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const name = btn.getAttribute('data-device-name') || 'Cihaz';
+        showToast(`${name} seçildi. Bu cihazdan gelen veriler önceliklidir.`, 'success');
+      });
+    });
   } catch (err) {
     if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#f87171; padding:16px;">Cihazlar listelenemedi: ${err.message}</td></tr>`;
+      const safeMsg = (typeof escapeHtml === 'function') ? escapeHtml(err.message || '') : String(err.message || '');
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#f87171; padding:16px;">Cihazlar listelenemedi: ${safeMsg}</td></tr>`;
     }
   }
 }

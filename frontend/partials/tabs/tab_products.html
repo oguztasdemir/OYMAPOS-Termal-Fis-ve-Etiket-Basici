@@ -13,8 +13,11 @@
           <button id="filterAllBtn" class="btn btn-secondary btn-sm active" style="border-radius:0; border:none; padding:6px 12px; font-size:12px;" onclick="toggleFilter('all')">
             Tüm Stok ( <span id="totalProductsCount">0</span> )
           </button>
-          <button id="filterDiffBtn" class="btn btn-secondary btn-sm" style="border-radius:0; border:none; border-left:1px solid var(--border-subtle); padding:6px 12px; font-size:12px; color:#fbbf24; font-weight:700;" onclick="toggleFilter('diff')" title="Fiyatı değişen veya yeni eklenip henüz etiketi basılmamış tüm ürünler">
-            ⚠️ Değişen & Yeni Eklenenler ( <span id="diffProductsCount">0</span> )
+          <button id="filterDiffBtn" class="btn btn-secondary btn-sm" style="border-radius:0; border:none; border-left:1px solid var(--border-subtle); padding:6px 12px; font-size:12px; color:#fbbf24; font-weight:700;" onclick="toggleFilter('diff')" title="Mevcut ürünlerden satış fiyatı ile etiket fiyatı farklı olanlar">
+            ⚠️ Fiyatı Değişenler ( <span id="diffProductsCount">0</span> )
+          </button>
+          <button id="filterNewBtn" class="btn btn-secondary btn-sm" style="border-radius:0; border:none; border-left:1px solid var(--border-subtle); padding:6px 12px; font-size:12px; color:#34d399; font-weight:700;" onclick="toggleFilter('new')" title="Sisteme yeni eklenip henüz etiketi basılmamış ürünler">
+            ✨ Yeni Eklenenler ( <span id="newProductsCount">0</span> )
           </button>
           <button id="filterArchivedBtn" class="btn btn-secondary btn-sm" style="border-radius:0; border:none; border-left:1px solid var(--border-subtle); padding:6px 12px; font-size:12px; color:#f59e0b; font-weight:700;" onclick="toggleFilter('archived')" title="Önceden satılan fakat şu an satışı durdurulan pasif ürünler (Fiyatı değişirse otomatik aktife döner)">
             ⏸️ Satışı Durdurulanlar ( <span id="archivedProductsCount">0</span> )
@@ -22,6 +25,9 @@
         </div>
         <button class="btn btn-secondary btn-sm" onclick="copyTableToClipboard('productsTable')" style="padding:6px 12px; font-size:12px;">
           📋 Kopyala
+        </button>
+        <button class="btn btn-secondary btn-sm" onclick="openPriceGroupsModal()" style="background:linear-gradient(135deg, #7c3aed, #6d28d9); color:#fff; border:none; padding:6px 12px; font-size:12px; font-weight:800; box-shadow:0 2px 8px rgba(124,58,237,0.35);" title="Cips boyları, jelibon markaları, sodalar ve dondurmaları (kara liste dahil) tek tuşla grup bazlı kontrol et">
+          📊 Fiyat Grupları
         </button>
         <button class="btn btn-secondary btn-sm" onclick="openPriceReportsFromProducts()" style="background:linear-gradient(135deg, #0284c7, #0369a1); color:#fff; border:none; padding:6px 12px; font-size:12px; font-weight:800; box-shadow:0 2px 8px rgba(2,132,199,0.35);" title="Günlük değişen ürünlerin PDF listesini gör, indir veya barkodlarını tara">
           📄 Değişenler PDF

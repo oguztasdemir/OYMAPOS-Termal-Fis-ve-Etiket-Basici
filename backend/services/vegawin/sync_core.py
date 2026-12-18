@@ -122,7 +122,7 @@ def preview_vegawin_comparison(items: list) -> dict:
         "items": comparison_list
     }
 
-def apply_vegawin_sync(items: list, device_name: str = "VegaWin Entegrasyonu") -> dict:
+def apply_vegawin_sync(items: list, device_name: str = "VegaWin Entegrasyonu", source_name: str = "VegaWin Dosyası") -> dict:
     """VegaWin veya dükkan veritabanından gelen ürün listesini uygular ve detaylı değişim raporu üretir."""
     if not items:
         return {"success": False, "message": "Uygulanacak ürün listesi boş."}
@@ -130,8 +130,6 @@ def apply_vegawin_sync(items: list, device_name: str = "VegaWin Entegrasyonu") -
     init_db()
     now_dt = datetime.datetime.now()
     now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
-
-    sync_id = f"vegasync_{int(now_dt.timestamp())}"
 
     existing_products = {}
     with db_session() as conn:
@@ -149,11 +147,12 @@ def apply_vegawin_sync(items: list, device_name: str = "VegaWin Entegrasyonu") -
     with db_session() as conn:
         cursor = conn.cursor()
 
-        # Sync Master Kaydı
+        # Sync Master Kaydı (Gerçek vegawin_sync_history şemasıyla tam uyumlu)
         cursor.execute("""
-        INSERT INTO vegawin_sync_history (sync_id, sync_date, total_products, new_count, price_changed_count, source_device)
-        VALUES (?, ?, ?, 0, 0, ?);
-        """, (sync_id, now_str, len(items), device_name))
+        INSERT INTO vegawin_sync_history (timestamp, source_file, device_name, total_products, updated_products, new_products, price_changes_count, status)
+        VALUES (?, ?, ?, ?, 0, 0, 0, 'in_progress');
+        """, (now_str, source_name, device_name, len(items)))
+        sync_id = cursor.lastrowid
 
         for item in items:
             b = clean_barcode_text(item.get("barcode"))
@@ -332,4 +331,4 @@ def mark_changes_as_printed(change_ids=None):
 
 def sync_vegawin_items(items: list, source_name: str = "VegaWin Dosyası", device_name: str = "VegaWin PC") -> dict:
     """Geriye dönük uyumluluk takma adı (alias) -> apply_vegawin_sync."""
-    return apply_vegawin_sync(items, device_name=device_name)
+    return apply_vegawin_sync(items, device_name=device_name, source_name=source_name)

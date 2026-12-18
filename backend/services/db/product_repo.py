@@ -17,9 +17,9 @@ def get_all_products(limit=None, offset=0, only_new=False, only_diff=False, only
         clauses = []
         params = []
         if only_new:
-            clauses.append("(is_new = 1 OR label_price IS NULL OR ABS(parse_price(price) - parse_price(COALESCE(label_price, 0))) > 0.001)")
+            clauses.append("(COALESCE(is_new, 0) = 1 OR label_price IS NULL)")
         if only_diff:
-            clauses.append("(is_new = 1 OR label_price IS NULL OR ABS(parse_price(price) - parse_price(COALESCE(label_price, 0))) > 0.001)")
+            clauses.append("(COALESCE(is_new, 0) = 0 AND label_price IS NOT NULL AND ABS(parse_price(price) - parse_price(label_price)) > 0.001)")
         
         bl_list = list(blacklist_barcodes or [])
         if only_archived:
@@ -62,9 +62,9 @@ def search_products(query: str, limit=None, only_new=False, only_diff=False, onl
         params = []
         
         if only_new:
-            clauses.append("(is_new = 1 OR label_price IS NULL OR ABS(parse_price(price) - parse_price(COALESCE(label_price, 0))) > 0.001)")
+            clauses.append("(COALESCE(is_new, 0) = 1 OR label_price IS NULL)")
         if only_diff:
-            clauses.append("(is_new = 1 OR label_price IS NULL OR ABS(parse_price(price) - parse_price(COALESCE(label_price, 0))) > 0.001)")
+            clauses.append("(COALESCE(is_new, 0) = 0 AND label_price IS NOT NULL AND ABS(parse_price(price) - parse_price(label_price)) > 0.001)")
         
         bl_list = list(blacklist_barcodes or [])
         if only_archived:
@@ -256,9 +256,9 @@ def get_products_count(only_new=False, only_diff=False, only_blacklist=False, on
         clauses = []
         params = []
         if only_new:
-            clauses.append("(is_new = 1 OR label_price IS NULL OR ABS(parse_price(price) - parse_price(COALESCE(label_price, 0))) > 0.001)")
+            clauses.append("(COALESCE(is_new, 0) = 1 OR label_price IS NULL)")
         if only_diff:
-            clauses.append("(is_new = 1 OR label_price IS NULL OR ABS(parse_price(price) - parse_price(COALESCE(label_price, 0))) > 0.001)")
+            clauses.append("(COALESCE(is_new, 0) = 0 AND label_price IS NOT NULL AND ABS(parse_price(price) - parse_price(label_price)) > 0.001)")
         
         bl_list = list(blacklist_barcodes or [])
         if only_archived:
@@ -308,9 +308,9 @@ def update_product_printed_time(barcode: str, printed_price=None) -> dict:
     with db_session() as conn:
         cursor = conn.cursor()
         if printed_price is not None:
-            cursor.execute("UPDATE urunler SET last_printed_at = ?, label_price = ? WHERE barcode = ?;", (now_str, float(printed_price), b))
+            cursor.execute("UPDATE urunler SET last_printed_at = ?, label_price = ?, is_new = 0 WHERE barcode = ?;", (now_str, float(printed_price), b))
         else:
-            cursor.execute("UPDATE urunler SET last_printed_at = ?, label_price = price WHERE barcode = ?;", (now_str, b))
+            cursor.execute("UPDATE urunler SET last_printed_at = ?, label_price = price, is_new = 0 WHERE barcode = ?;", (now_str, b))
         cursor.execute("SELECT * FROM urunler WHERE barcode = ?;", (b,))
         row = cursor.fetchone()
         return format_product_dict(row) if row else {"last_printed_at": now_str}
@@ -319,7 +319,7 @@ def sync_all_label_prices_to_pos_price() -> int:
     """Tüm ürünlerin etiket fiyatını mevcut kasa satış fiyatına eşitler."""
     with db_session() as conn:
         cursor = conn.cursor()
-        cursor.execute("UPDATE urunler SET label_price = price;")
+        cursor.execute("UPDATE urunler SET label_price = price, is_new = 0;")
         return cursor.rowcount
 
 def set_product_archived(barcode: str, archived: bool = True) -> bool:

@@ -10,8 +10,9 @@ import time
 import shutil
 import tempfile
 from typing import Optional, List
-from fastapi import APIRouter, UploadFile, File, Form
+from fastapi import APIRouter, UploadFile, File, Form, Depends
 from fastapi.responses import StreamingResponse
+from backend.utils.network_utils import require_localhost
 
 from backend.models.schemas import VegaWinConfirmRequest
 from backend.services.db_service import (
@@ -187,7 +188,7 @@ async def preview_folder_files_endpoint(
         message=f"Klasörden {comparison_data['total_incoming']} ürün başarıyla okundu ve karşılaştırıldı."
     )
 
-@router.post("/preview-folder")
+@router.post("/preview-folder", dependencies=[Depends(require_localhost)])
 async def preview_folder_endpoint(
     folder_path: str = Form(...),
     device_name: Optional[str] = Form("VegaWin Kasa PC")
@@ -213,7 +214,7 @@ async def preview_folder_endpoint(
         message=f"'{detected_source}' dosyasından {comparison_data['total_incoming']} ürün anında okundu ve karşılaştırıldı."
     )
 
-@router.post("/browse-folder")
+@router.post("/browse-folder", dependencies=[Depends(require_localhost)])
 async def browse_folder_endpoint():
     import threading
     folder_selected = []
@@ -346,7 +347,7 @@ async def rollback_vegawin_sync(sync_id: int):
         return error_response(message=res.get("message", "Geri alma başarısız oldu."), status_code=400)
     return success_response(data=res, message=res["message"])
 
-@router.post("/clear-all-history")
+@router.post("/clear-all-history", dependencies=[Depends(require_localhost)])
 async def clear_all_vegawin_history():
     """Tüm aktarım geçmişini, fiyat değişimlerini ve ürün hareketlerini tamamen temizler."""
     with db_session() as conn:

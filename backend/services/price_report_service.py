@@ -61,7 +61,7 @@ def get_available_price_change_dates(source_filter: str = "all") -> List[str]:
             WHERE sync_id IS NULL
               AND (
                   (COALESCE(new_price, 0) != COALESCE(old_price, 0) AND (COALESCE(new_price, 0) > 0 OR COALESCE(old_price, 0) > 0))
-                  OR event_type IN ('price_change', 'manual_edit', 'price_increase', 'price_decrease', 'new_product')
+                  OR event_type IN ('price_change', 'manual_edit', 'manual_flag', 'price_increase', 'price_decrease', 'new_product')
               );
         """
         c.execute(query)
@@ -103,7 +103,7 @@ def get_price_changes_by_date(target_date: str = None, source_filter: str = "all
               AND sync_id IS NULL
               AND (
                   (COALESCE(new_price, 0) != COALESCE(old_price, 0) AND (COALESCE(new_price, 0) > 0 OR COALESCE(old_price, 0) > 0))
-                  OR event_type IN ('price_change', 'manual_edit', 'price_increase', 'price_decrease', 'new_product')
+                  OR event_type IN ('price_change', 'manual_edit', 'manual_flag', 'price_increase', 'price_decrease', 'new_product')
               )
             ORDER BY id ASC;
         """, (target_date,))

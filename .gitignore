@@ -96,6 +96,7 @@ data/sertifikalar/
 *.key
 *.crt
 data/baski_gecmisi.json
+Fiyati_Degisenler*.pdf
 
 # Portable & Embedded Python Runtimes
 win7_python/

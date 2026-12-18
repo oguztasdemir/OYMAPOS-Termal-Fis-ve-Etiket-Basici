@@ -294,7 +294,7 @@ async function openFullscreenCamera() {
 
     await html5QrCode.start(
       { facingMode: "environment" },
-      { fps: 30, qrbox: { width: 300, height: 180 } },
+      { fps: 30, qrbox: { width: 260, height: 260 } },
       onLiveBarcodeDetected,
       () => {}
     );
@@ -316,21 +316,58 @@ async function openFullscreenCamera() {
   }
 }
 
+let cachedBarcodeDetector = null;
+const rotCanvas = document.createElement('canvas');
+const rotCtx = rotCanvas.getContext('2d', { willReadFrequently: true });
+
+function lockPortraitOrientation() {
+  try {
+    if (screen.orientation && typeof screen.orientation.lock === 'function') {
+      screen.orientation.lock('portrait-primary').catch(() => {
+        screen.orientation.lock('portrait').catch(() => {});
+      });
+    }
+  } catch (e) {}
+}
+
+// İlk kullanıcı etkileşiminde dikey kilidi uygula
+window.addEventListener('load', lockPortraitOrientation);
+document.addEventListener('touchstart', lockPortraitOrientation, { once: true, passive: true });
+
 /**
- * 📷 30 FPS Canlı Barkod Algılama Motoru (OYMAPOS 1-1 Hibrit: Donanım + ZXing Canvas + OpenCV)
+ * 📷 30 FPS Canlı Barkod Algılama Motoru (Dikey + 90° Yatay Otomatik Okuma: Donanım + ZXing Canvas + OpenCV)
  */
 function startContinuousBarcodeEngine(videoElem) {
   if (frameDetectionInterval) clearInterval(frameDetectionInterval);
   if (!videoElem) return;
+  lockPortraitOrientation();
+
+  if ('BarcodeDetector' in window && !cachedBarcodeDetector) {
+    try {
+      cachedBarcodeDetector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e', 'qr_code', 'itf'] });
+    } catch (e) {
+      cachedBarcodeDetector = null;
+    }
+  }
+
+  let frameCounter = 0;
 
   frameDetectionInterval = setInterval(async () => {
     if (!isScanningLive || videoElem.readyState < 2) return;
+    frameCounter++;
 
-    // 1. İstemci Donanım BarcodeDetector (0ms gecikme - Chrome / Android / Safari son sürümler)
-    if ('BarcodeDetector' in window) {
+    const vw = videoElem.videoWidth || 720;
+    const vh = videoElem.videoHeight || 1280;
+    // En-boy oranını bozmadan ölçekle (dikey kamerada görüntüyü ezme!)
+    const maxSide = 720;
+    const scale = Math.min(1, maxSide / Math.max(vw, vh));
+    const cw = Math.max(160, Math.round(vw * scale));
+    const ch = Math.max(160, Math.round(vh * scale));
+
+    // 1. İstemci Donanım BarcodeDetector (0° normal + her 2 karede bir 90° döndürülmüş)
+    if (cachedBarcodeDetector) {
       try {
-        const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e', 'qr_code', 'itf'] });
-        const barcodes = await detector.detect(videoElem);
+        const barcodes = await cachedBarcodeDetector.detect(videoElem);
         if (barcodes && barcodes.length > 0 && barcodes[0].rawValue && isScanningLive) {
           const raw = barcodes[0].rawValue.trim();
           if (validateBarcodeChecksum(raw)) {
@@ -341,15 +378,14 @@ function startContinuousBarcodeEngine(videoElem) {
       } catch(e) {}
     }
 
-    // 2. İstemci Tarafı ZXing Canvas Çözücü (Tarayıcıda anında çalışır)
+    // 2. İstemci Tarafı ZXing Canvas Çözücü (0° Yatay + 90° Dikey Otomatik Okuma)
     if (typeof ZXing !== 'undefined' && zxingReader && isScanningLive) {
       try {
-        const vw = videoElem.videoWidth || 1280;
-        const vh = videoElem.videoHeight || 720;
-        roiCanvas.width = 800;
-        roiCanvas.height = 450;
-        roiCtx.drawImage(videoElem, 0, 0, vw, vh, 0, 0, 800, 450);
+        roiCanvas.width = cw;
+        roiCanvas.height = ch;
+        roiCtx.drawImage(videoElem, 0, 0, vw, vh, 0, 0, cw, ch);
 
+        // 2a. Normal açı (0°)
         try {
           const lumSource = new ZXing.HTMLCanvasElementLuminanceSource(roiCanvas);
           const binBitmap = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(lumSource));
@@ -362,22 +398,52 @@ function startContinuousBarcodeEngine(videoElem) {
             }
           }
         } catch(e) {}
+
+        // 2b. 90° Saat Yönünde Döndürülmüş (Telefon dikeyken yatay/yan duran etiketleri otomatik okur!)
+        try {
+          rotCanvas.width = ch;
+          rotCanvas.height = cw;
+          rotCtx.save();
+          rotCtx.translate(ch, 0);
+          rotCtx.rotate(Math.PI / 2);
+          rotCtx.drawImage(roiCanvas, 0, 0);
+          rotCtx.restore();
+
+          if (cachedBarcodeDetector && frameCounter % 2 === 0) {
+            const rotBarcodes = await cachedBarcodeDetector.detect(rotCanvas);
+            if (rotBarcodes && rotBarcodes.length > 0 && rotBarcodes[0].rawValue && isScanningLive) {
+              const raw = rotBarcodes[0].rawValue.trim();
+              if (validateBarcodeChecksum(raw)) {
+                onLiveBarcodeDetected(raw);
+                return;
+              }
+            }
+          }
+
+          const rotLum = new ZXing.HTMLCanvasElementLuminanceSource(rotCanvas);
+          const rotBin = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(rotLum));
+          const rotRes = zxingReader.decodeBitmap(rotBin);
+          if (rotRes && rotRes.getText() && isScanningLive) {
+            const raw = rotRes.getText().trim();
+            if (validateBarcodeChecksum(raw)) {
+              onLiveBarcodeDetected(raw);
+              return;
+            }
+          }
+        } catch(e) {}
       } catch(e) {}
     }
 
-    // 3. OpenCV + PyZBar Sunucu Hibrit Çözücü (Parlama, Eğim, Bozuk Etiket Filtresi)
+    // 3. OpenCV + PyZBar Sunucu Hibrit Çözücü (En-boy oranı korunmuş kare — sunucu 0° ve 90° birlikte dener)
     if (!isDecodingServerFrame && isScanningLive) {
       isDecodingServerFrame = true;
       try {
-        const vw = videoElem.videoWidth || 1280;
-        const vh = videoElem.videoHeight || 720;
-        
-        roiCanvas.width = 720;
-        roiCanvas.height = 405;
-        roiCtx.drawImage(videoElem, 0, 0, vw, vh, 0, 0, 720, 405);
+        roiCanvas.width = cw;
+        roiCanvas.height = ch;
+        roiCtx.drawImage(videoElem, 0, 0, vw, vh, 0, 0, cw, ch);
 
         if (isGlareModeActive) {
-          const imgData = roiCtx.getImageData(0, 0, 720, 405);
+          const imgData = roiCtx.getImageData(0, 0, cw, ch);
           const d = imgData.data;
           for (let i = 0; i < d.length; i += 4) {
             const lum = 0.299 * d[i] + 0.587 * d[i+1] + 0.114 * d[i+2];
@@ -408,7 +474,7 @@ function startContinuousBarcodeEngine(videoElem) {
         isDecodingServerFrame = false;
       }
     }
-  }, 30);
+  }, 45);
 }
 
 /**

@@ -178,8 +178,11 @@ def decode_advanced_barcode(img_bgr, aggressive_mode=True):
     # -------------------------------------------------------------
     clahe = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(8, 8))
     gray_clahe = clahe.apply(gray)
+    # 90° kırpmasız döndürme: telefon dikeyken yan/yatay duran etiketleri 1. aşamada anında okur
+    gray_rot90 = cv2.rotate(gray, cv2.ROTATE_90_CLOCKWISE)
+    gray_clahe_rot90 = cv2.rotate(gray_clahe, cv2.ROTATE_90_CLOCKWISE)
     
-    quick_result = try_decode_variants([gray, gray_clahe], cv_detector)
+    quick_result = try_decode_variants([gray, gray_rot90, gray_clahe, gray_clahe_rot90], cv_detector)
     if quick_result:
         return quick_result
 
@@ -208,7 +211,15 @@ def decode_advanced_barcode(img_bgr, aggressive_mode=True):
     else:
         stretched_contrast = gray
 
-    stage2_result = try_decode_variants([glare_suppressed, otsu_thresh, blackhat_enhanced, adaptive_thresh, stretched_contrast], cv_detector)
+    stage2_result = try_decode_variants([
+        glare_suppressed,
+        cv2.rotate(glare_suppressed, cv2.ROTATE_90_CLOCKWISE),
+        otsu_thresh,
+        cv2.rotate(otsu_thresh, cv2.ROTATE_90_CLOCKWISE),
+        blackhat_enhanced,
+        adaptive_thresh,
+        stretched_contrast
+    ], cv_detector)
     if stage2_result:
         return stage2_result
 
@@ -234,7 +245,7 @@ def decode_advanced_barcode(img_bgr, aggressive_mode=True):
     # -------------------------------------------------------------
     # 4. AŞAMA: ÇOK AÇILI DÖNDÜRME & DİLİMLEME (Multi-Angle Rotation)
     # -------------------------------------------------------------
-    angles = [15, -15, 30, -30, 90]
+    angles = [15, -15, 30, -30, 45, -45]
     rotated_variants = []
     center = (w // 2, h // 2)
 

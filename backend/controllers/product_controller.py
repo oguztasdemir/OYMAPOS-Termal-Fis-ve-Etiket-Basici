@@ -23,7 +23,7 @@ from backend.services.vegawin_service import parse_raw_text_products, parse_vega
 from backend.utils.response_utils import success_response, error_response
 
 from backend.services.db.connection import db_session
-from backend.utils.text_utils import get_blacklist_data, save_blacklist_data, clean_barcode_text
+from backend.utils.text_utils import get_blacklist_data, save_blacklist_data, clean_barcode_text, parse_price
 from pydantic import BaseModel
 
 router = APIRouter(prefix="/api", tags=["Products"])
@@ -266,7 +266,7 @@ async def toggle_product_price_change(barcode: str, req: Optional[TogglePriceCha
 
         if not prod:
             new_title = req.title.strip() if req and req.title and req.title.strip() else f"Yeni Ürün ({b})"
-            new_price = float(req.price) if req and req.price is not None else 0.0
+            new_price = parse_price(req.price) if req and req.price is not None else 0.0
             cursor.execute("""
                 INSERT INTO urunler (
                     barcode, stock_code, title, raw_system_title, price, label_price,
@@ -284,8 +284,8 @@ async def toggle_product_price_change(barcode: str, req: Optional[TogglePriceCha
         else:
             p_dict = dict(prod)
             cur_title = req.title.strip() if req and req.title and req.title.strip() else p_dict.get("title", b)
-            cur_price = float(req.price) if req and req.price is not None else float(p_dict.get("price") or 0.0)
-            label_p = float(p_dict.get("label_price") or cur_price)
+            cur_price = parse_price(req.price) if req and req.price is not None else parse_price(p_dict.get("price"))
+            label_p = parse_price(p_dict.get("label_price")) if p_dict.get("label_price") is not None else cur_price
 
         # 2. Bugün için eklenmiş bir product_history kaydı var mı kontrol et
         cursor.execute("""

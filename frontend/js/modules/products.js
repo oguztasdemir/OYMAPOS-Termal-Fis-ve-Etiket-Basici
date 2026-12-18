@@ -481,8 +481,8 @@ function sortTable(column) {
         const pP = Number(p.price || 0);
         const lP = Number(p.label_price || 0);
         if (hasL && Math.abs(pP - lP) > 0.001) return 1; // Farklı
-        if (!p.last_printed_at) return 2; // Bekliyor
-        return 3; // Güncel
+        if (!hasL) return 2; // Etiket fiyatı yok / Baskı Bekliyor
+        return 3; // Güncel (Satış ve etiket fiyatı aynı)
       };
       valA = getStatusRank(a);
       valB = getStatusRank(b);
@@ -891,15 +891,16 @@ function renderProductsTable(products) {
 
     const hasLabelPrice = (p.label_price !== null && p.label_price !== undefined);
     const isUnprinted = !p.last_printed_at;
-    const labelPrice = hasLabelPrice ? Number(p.label_price) : (isUnprinted ? 0.0 : null);
+    const labelPrice = hasLabelPrice ? Number(p.label_price) : null;
     const labelPriceStr = (labelPrice !== null) ? labelPrice.toFixed(2) : '-';
 
-    // Fiyat Farkı Tespiti (Yeni eklenen veya basılmayan ürünün etiket fiyatı 0 kabul edilir, fark = posPrice)
-    const isMismatch = (labelPrice !== null && Math.abs(posPrice - labelPrice) > 0.001) || isUnprinted;
+    // Gerçek Fiyat Farkı Tespiti (Satış fiyatı ile etiket fiyatı arasında gerçek fark varsa)
+    const diffVal = (labelPrice !== null) ? Math.abs(posPrice - labelPrice) : 0;
+    const hasPriceDiff = (labelPrice !== null && diffVal > 0.001);
 
     let labelPriceHtml = '';
     if (labelPrice !== null) {
-      if (isMismatch) {
+      if (hasPriceDiff) {
         labelPriceHtml = `<span style="color:#fbbf24; font-weight:800; font-family:var(--font-mono); font-size:13px;">₺ ${labelPriceStr}</span>`;
       } else {
         labelPriceHtml = `<span style="color:#93c5fd; font-weight:700; font-family:var(--font-mono); font-size:13px;">₺ ${labelPriceStr}</span>`;
@@ -919,16 +920,18 @@ function renderProductsTable(products) {
     }
 
     let statusHtml = '';
-    if (isMismatch) {
-      const diffAmt = Math.abs(posPrice - (labelPrice || 0)).toFixed(2);
+    if (hasPriceDiff) {
+      const diffAmt = diffVal.toFixed(2);
       statusHtml = `<span class="badge" style="background:rgba(239,68,68,0.2); color:#f87171; border:1px solid rgba(239,68,68,0.4); font-size:11px; padding:3px 8px; border-radius:6px; font-weight:700;">⚠️ Fark: ₺${diffAmt}</span>`;
+    } else if (!hasLabelPrice) {
+      statusHtml = `<span class="badge" style="background:rgba(245,158,11,0.16); color:#fbbf24; border:1px solid rgba(245,158,11,0.35); font-size:11px; padding:3px 8px; border-radius:6px; font-weight:700;">🖨️ Baskı Bekliyor</span>`;
     } else {
       statusHtml = `<span class="badge" style="background:rgba(16,185,129,0.15); color:#34d399; border:1px solid rgba(16,185,129,0.3); font-size:11px; padding:3px 8px; border-radius:6px; font-weight:700;">✅ Güncel</span>`;
     }
 
     const isSelected = selectedBarcodes.has(String(p.barcode));
     const selectedClass = isSelected ? 'row-selected' : '';
-    const rowClass = `${isMismatch ? 'row-price-mismatch' : ''} ${selectedClass}`.trim();
+    const rowClass = `${hasPriceDiff ? 'row-price-mismatch' : ''} ${selectedClass}`.trim();
     
     // Yazıcıda çıkacak temizlenmiş ürün ismi
     const printTitle = cleanProductTitle(p.title || p.raw_system_title || '').trim() || (p.title || '');

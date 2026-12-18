@@ -214,7 +214,7 @@ async function loadMarketRadarData() {
         tbody.innerHTML = `
           <tr>
             <td colspan="8" style="text-align: center; padding: 30px; color: #f43f5e;">
-              ❌ Veriler alınamadı: ${data.message || 'Bilinmeyen hata'}
+              ❌ Veriler alınamadı: ${typeof escapeHtml === 'function' ? escapeHtml(data.message || 'Bilinmeyen hata') : 'Bilinmeyen hata'}
             </td>
           </tr>
         `;
@@ -226,7 +226,7 @@ async function loadMarketRadarData() {
       tbody.innerHTML = `
         <tr>
           <td colspan="8" style="text-align: center; padding: 30px; color: #f43f5e;">
-            ❌ Sunucu bağlantı hatası: ${err.message}
+            ❌ Sunucu bağlantı hatası: ${typeof escapeHtml === 'function' ? escapeHtml(err.message || '') : ''}
           </td>
         </tr>
       `;
@@ -370,9 +370,10 @@ function renderMarketRadarTable() {
     const hasAudit = marketPrice > 0;
     
     // Marka Rozeti
+    const esc = (v) => (typeof escapeHtml === 'function' ? escapeHtml(String(v ?? '')) : String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
     const brandStr = String(item.brand || '').trim();
     const isNumericBrand = !brandStr || /^\d+$/.test(brandStr) || brandStr === String(item.barcode).trim() || brandStr === String(item.stock_code).trim();
-    const brandBadge = (!isNumericBrand) ? `<div style="margin-top: 3px;"><span style="background: rgba(2,132,199,0.15); color: #38bdf8; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight:700; border: 1px solid rgba(2,132,199,0.3); display: inline-block;">${brandStr}</span></div>` : '';
+    const brandBadge = (!isNumericBrand) ? `<div style="margin-top: 3px;"><span style="background: rgba(2,132,199,0.15); color: #38bdf8; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight:700; border: 1px solid rgba(2,132,199,0.3); display: inline-block;">${esc(brandStr)}</span></div>` : '';
 
     // Fiyat Farkı Hesaplaması
     let diffBadge = `<span class="badge" style="background: rgba(255,255,255,0.06); color: #94a3b8; font-size: 11px;">Taranmadı</span>`;
@@ -414,12 +415,12 @@ function renderMarketRadarTable() {
     if (item.sources_list && item.sources_list.length > 0) {
       sourcesHtml = item.sources_list.slice(0, 1).map(s => {
         const sName = typeof s === 'object' ? (s.name || 'Rüyam Market') : String(s);
-        let sUrl = (typeof s === 'object' && s.url) ? s.url : `https://www.ruyammarket.com/arama?q=${cleanSearchTerm}`;
-        if (!sUrl.includes('ruyammarket.com')) {
+        let sUrl = (typeof s === 'object' && s.url) ? String(s.url) : `https://www.ruyammarket.com/arama?q=${cleanSearchTerm}`;
+        if (!/^https:\/\/(www\.)?ruyammarket\.com\//i.test(sUrl)) {
           sUrl = `https://www.ruyammarket.com/arama?q=${cleanSearchTerm}`;
         }
         return `
-          <a href="${sUrl}" target="_blank" rel="noopener noreferrer" 
+          <a href="${esc(sUrl)}" target="_blank" rel="noopener noreferrer" 
              style="font-size: 10.5px; background: rgba(56, 189, 248, 0.12); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); padding: 2px 7px; border-radius: 4px; text-decoration: none; display: inline-flex; align-items: center; gap: 3px; font-weight: 700; transition: transform 0.1s, background 0.1s;"
              onmouseover="this.style.background='rgba(56,189,248,0.25)'; this.style.transform='scale(1.05)';"
              onmouseout="this.style.background='rgba(56,189,248,0.12)'; this.style.transform='scale(1)';"
@@ -444,17 +445,17 @@ function renderMarketRadarTable() {
     return `
       <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.04); background: ${isCheaper ? 'rgba(244, 63, 94, 0.04)' : 'transparent'}; transition: background 0.15s;" onmouseover="this.style.background='rgba(255,255,255,0.03)'" onmouseout="this.style.background='${isCheaper ? 'rgba(244, 63, 94, 0.04)' : 'transparent'}'">
         <td style="padding: 10px 12px; text-align: center;">
-          <input type="checkbox" class="market-row-checkbox" data-barcode="${item.barcode}" data-market-price="${marketPrice}" data-our-price="${ourPrice}" data-title="${encodeURIComponent(item.title)}" style="cursor: pointer;">
+          <input type="checkbox" class="market-row-checkbox" data-barcode="${esc(item.barcode)}" data-market-price="${marketPrice}" data-our-price="${ourPrice}" data-title="${encodeURIComponent(item.title || '')}" style="cursor: pointer;">
         </td>
         <td style="padding: 10px 12px; width: 140px;">
           <div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; color: #cbd5e1; letter-spacing: 0.3px;">
-            ${item.barcode}
+            ${esc(item.barcode)}
           </div>
           ${brandBadge}
         </td>
         <td style="padding: 10px 12px;">
           <div style="font-weight: 800; color: #f8fafc; font-size: 13px; line-height: 1.4;">
-            ${item.title}
+            ${esc(item.title)}
           </div>
         </td>
         <td style="padding: 10px 12px; width: 145px;">

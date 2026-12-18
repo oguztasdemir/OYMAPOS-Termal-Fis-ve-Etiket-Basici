@@ -47,6 +47,7 @@ def init_db():
             ("title", "TEXT"),
             ("raw_system_title", "TEXT"),
             ("price", "REAL DEFAULT 0"),
+            ("price_num", "REAL"),
             ("label_price", "REAL"),
             ("price_updated_at", "TEXT"),
             ("brand", "TEXT"),

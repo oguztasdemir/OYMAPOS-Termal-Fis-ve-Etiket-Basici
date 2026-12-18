@@ -190,10 +190,10 @@ def update_product_details(barcode: str, title: str = None, price: float = None,
         # 2. Durum: Mevcut Ürün Güncelleme
         curr_dict = dict(current)
         old_title = curr_dict["title"]
-        old_price = float(curr_dict["price"] or 0)
+        old_price = parse_price(curr_dict.get("price"))
 
         new_t = title.strip() if title and title.strip() else old_title
-        new_p = float(price) if price is not None else old_price
+        new_p = parse_price(price) if price is not None else old_price
         new_b = brand.strip() if brand is not None else curr_dict.get("brand", "")
         new_u = unit.strip() if unit is not None else curr_dict.get("unit", "ADET")
 

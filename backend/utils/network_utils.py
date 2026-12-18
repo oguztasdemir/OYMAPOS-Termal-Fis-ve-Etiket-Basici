@@ -6,6 +6,18 @@ import io
 import socket
 import base64
 import qrcode
+from fastapi import Request, HTTPException
+
+LOCALHOST_IPS = {"127.0.0.1", "::1", "localhost"}
+
+def require_localhost(request: Request):
+    """Yalnızca ana bilgisayar (localhost) üzerinden erişime izin verir."""
+    client_host = request.client.host if request.client else ""
+    if client_host not in LOCALHOST_IPS:
+        raise HTTPException(
+            status_code=403,
+            detail="Bu işlem güvenlik nedeniyle yalnızca ana bilgisayar (localhost) üzerinden yapılabilir."
+        )
 
 def get_local_ip():
     """Yerel ağ IP adresini döndürür."""

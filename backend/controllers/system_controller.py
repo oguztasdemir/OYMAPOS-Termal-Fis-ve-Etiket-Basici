@@ -9,13 +9,13 @@ import time
 import zipfile
 import tempfile
 import threading
-from fastapi import APIRouter, UploadFile, File
+from fastapi import APIRouter, UploadFile, File, Depends
 from fastapi.responses import StreamingResponse
 
 from backend.config import DB_PATH, SETTINGS_FILE, DATA_DIR
 from backend.services.db_service import get_products_count, init_db
 from backend.services.db.connection import db_session
-from backend.utils.network_utils import get_local_ip
+from backend.utils.network_utils import get_local_ip, require_localhost
 from backend.utils.text_utils import get_blacklist_data, save_blacklist_data, is_invalid_or_blacklisted_product
 from backend.utils.response_utils import safe_log, success_response, error_response
 from pydantic import BaseModel
@@ -102,7 +102,7 @@ async def download_installer():
         filename="OYMAPOS_Etiket_Kurulum.zip"
     )
 
-@router.get("/backup")
+@router.get("/backup", dependencies=[Depends(require_localhost)])
 async def backup_system():
     mem_zip = io.BytesIO()
     with zipfile.ZipFile(mem_zip, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -123,10 +123,35 @@ async def backup_system():
         headers={"Content-Disposition": f"attachment; filename={filename}"}
     )
 
-@router.post("/restore")
+@router.post("/restore", dependencies=[Depends(require_localhost)])
 async def restore_system(file: UploadFile = File(...)):
-    ext = os.path.splitext(file.filename)[1].lower()
+    import sqlite3, json
+    MAX_RESTORE_BYTES = 100 * 1024 * 1024  # 100 MB
+    ext = os.path.splitext(file.filename or "")[1].lower()
     content = await file.read()
+    if len(content) > MAX_RESTORE_BYTES:
+        return error_response(message="Yedek dosyası çok büyük (Maksimum 100 MB).", status_code=413)
+
+    def _validate_sqlite_bytes(raw_bytes: bytes) -> bool:
+        if not raw_bytes or not raw_bytes.startswith(b"SQLite format 3\x00"):
+            return False
+        tmp_db = None
+        try:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".db") as tdb:
+                tdb.write(raw_bytes)
+                tmp_db = tdb.name
+            conn = sqlite3.connect(tmp_db)
+            chk = conn.execute("PRAGMA integrity_check;").fetchone()
+            conn.close()
+            return bool(chk and chk[0] == "ok")
+        except Exception:
+            return False
+        finally:
+            if tmp_db and os.path.exists(tmp_db):
+                try:
+                    os.remove(tmp_db)
+                except Exception:
+                    pass
 
     def _clean_wal_files():
         for suffix in ["-wal", "-shm"]:
@@ -138,12 +163,14 @@ async def restore_system(file: UploadFile = File(...)):
                     pass
 
     if ext == ".db":
+        if not _validate_sqlite_bytes(content):
+            return error_response(message="Geçersiz veya bozuk SQLite veritabanı dosyası. Mevcut verileriniz korundu.", status_code=400)
         _clean_wal_files()
         with open(DB_PATH, "wb") as f:
             f.write(content)
         _clean_wal_files()
         init_db()
-        return success_response(message="SQLite veritabanı başarıyla geri yüklendi.")
+        return success_response(message="SQLite veritabanı başarıyla doğrulandı ve geri yüklendi.")
 
     elif ext == ".zip":
         with tempfile.NamedTemporaryFile(delete=False, suffix=".zip") as tmp:
@@ -152,22 +179,47 @@ async def restore_system(file: UploadFile = File(...)):
 
         try:
             with zipfile.ZipFile(tmp_path, 'r') as zf:
+                db_bytes = None
+                settings_bytes = None
+                tpl_bytes = None
                 for member in zf.namelist():
                     basename = os.path.basename(member)
                     if basename == "market_sistemi.db":
-                        _clean_wal_files()
-                        with open(DB_PATH, "wb") as f:
-                            f.write(zf.read(member))
-                        _clean_wal_files()
+                        db_bytes = zf.read(member)
                     elif basename == "ayarlar.json":
-                        with open(SETTINGS_FILE, "wb") as f:
-                            f.write(zf.read(member))
+                        settings_bytes = zf.read(member)
                     elif basename == "etiket_sablonlari.json":
-                        tpl_file = os.path.join(DATA_DIR, "etiket_sablonlari.json")
-                        with open(tpl_file, "wb") as f:
-                            f.write(zf.read(member))
+                        tpl_bytes = zf.read(member)
+
+                if db_bytes is not None and not _validate_sqlite_bytes(db_bytes):
+                    return error_response(message="ZIP içindeki market_sistemi.db bozuk veya geçersiz. Geri yükleme iptal edildi.", status_code=400)
+                if settings_bytes is not None:
+                    try:
+                        json.loads(settings_bytes.decode("utf-8"))
+                    except Exception:
+                        return error_response(message="ZIP içindeki ayarlar.json geçersiz JSON formatında.", status_code=400)
+                if tpl_bytes is not None:
+                    try:
+                        json.loads(tpl_bytes.decode("utf-8"))
+                    except Exception:
+                        return error_response(message="ZIP içindeki etiket_sablonlari.json geçersiz JSON formatında.", status_code=400)
+
+                if db_bytes is not None:
+                    _clean_wal_files()
+                    with open(DB_PATH, "wb") as f:
+                        f.write(db_bytes)
+                    _clean_wal_files()
+                if settings_bytes is not None:
+                    with open(SETTINGS_FILE, "wb") as f:
+                        f.write(settings_bytes)
+                if tpl_bytes is not None:
+                    tpl_file = os.path.join(DATA_DIR, "etiket_sablonlari.json")
+                    with open(tpl_file, "wb") as f:
+                        f.write(tpl_bytes)
             init_db()
-            return success_response(message="Yedek arşivi (Veritabanı ve Şablonlar) başarıyla geri yüklendi.")
+            return success_response(message="Yedek arşivi (Veritabanı ve Şablonlar) doğrulandı ve başarıyla geri yüklendi.")
+        except zipfile.BadZipFile:
+            return error_response(message="Geçersiz veya bozuk ZIP arşivi.", status_code=400)
         finally:
             if os.path.exists(tmp_path):
                 try:
@@ -189,7 +241,7 @@ async def system_health():
         message="Sistem çalışıyor"
     )
 
-@router.post("/shutdown")
+@router.post("/shutdown", dependencies=[Depends(require_localhost)])
 async def shutdown_server():
     safe_log("\n[🛑 Kapatılıyor]")
     safe_log("Kapatma komutu alındı. Alt süreçler ve port serbest bırakılıyor...")
@@ -203,7 +255,7 @@ async def shutdown_server():
     threading.Thread(target=_kill, daemon=True).start()
     return success_response(message="Sunucu ve port temizlenerek kapatılıyor...")
 
-@router.get("/get-clipboard")
+@router.get("/get-clipboard", dependencies=[Depends(require_localhost)])
 async def get_clipboard_content():
     """İstemci tarayıcı panosuna erişemediğinde sistem panosunu okur."""
     text = ""

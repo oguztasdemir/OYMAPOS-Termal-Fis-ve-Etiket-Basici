@@ -263,8 +263,8 @@ async function executePriceCheckQuery(query) {
       let statusBadge = '<span style="background:rgba(16,185,129,0.15); color:#34d399; padding:3px 8px; border-radius:6px; font-weight:800; font-size:11px;">✅ Etiket Güncel</span>';
       if (isMismatch) {
         statusBadge = `<span style="background:rgba(239,68,68,0.2); color:#f87171; padding:3px 8px; border-radius:6px; font-weight:800; font-size:11px;">⚠️ FARK: ₺${Math.abs(posPrice - Number(prod.label_price)).toFixed(2)}</span>`;
-      } else if (!prod.last_printed_at) {
-        statusBadge = '<span style="background:rgba(245,158,11,0.18); color:#fbbf24; padding:3px 8px; border-radius:6px; font-weight:800; font-size:11px;">⚠️ Baskı Bekliyor</span>';
+      } else if (!hasLabel) {
+        statusBadge = '<span style="background:rgba(245,158,11,0.18); color:#fbbf24; padding:3px 8px; border-radius:6px; font-weight:800; font-size:11px;">🖨️ Baskı Bekliyor</span>';
       }
 
       resEl.innerHTML = `
